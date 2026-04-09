@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Harzer Wandernadel</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --forest: #2d5a27;
+  --forest-light: #3d7a35;
+  --sky: #d4e8d0;
+  --white: #ffffff;
+  --text: #1a2e17;
+  --text-muted: #6b7c6a;
+  --visited: #e8a020;
+  --header-h: 52px;
+  --drawer-peek: 68px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  height: 100%; width: 100%;
+  overflow: hidden;
+  font-family: 'Source Sans 3', sans-serif;
+  color: var(--text);
+  background: var(--forest);
+}
+
+/* HEADER */
+header {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: var(--header-h);
+  background: var(--forest);
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  z-index: 500;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+.header-left { display: flex; align-items: center; gap: 8px; }
+h1 { font-family: 'Playfair Display', serif; font-size: 1.05rem; font-weight: 700; }
+.header-right { display: flex; gap: 7px; }
+.badge {
+  background: rgba(255,255,255,0.18);
+  border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 20px; padding: 3px 10px;
+  font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+}
+.badge.gold { background: var(--visited); border-color: var(--visited); color: #1a0e00; }
+
+/* MAP */
+#map {
+  position: fixed;
+  top: var(--header-h); left: 0; right: 0; bottom: 0;
+  z-index: 1;
+}
+
+/* push zoom control above drawer */
+.leaflet-bottom.leaflet-right { bottom: calc(var(--drawer-peek) + 10px) !important; }
+
+/* DRAWER */
+.drawer {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 400;
+  background: var(--white);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -4px 24px rgba(0,0,0,0.22);
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(100% - var(--drawer-peek)));
+  transition: transform 0.32s cubic-bezier(0.32,0.72,0,1);
+  max-height: calc(100dvh - var(--header-h) - 12px);
+  will-change: transform;
+}
+.drawer.open { transform: translateY(0); }
+
+/* handle */
+.drawer-handle {
+  flex-shrink: 0;
+  padding: 10px 16px 0;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+.handle-bar {
+  width: 38px; height: 4px;
+  background: #c0d4bc; border-radius: 2px;
+  margin: 0 auto 10px;
+}
+.drawer-top {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-bottom: 10px;
+}
+.drawer-label { font-size: 0.83rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.drawer-toggle {
+  background: var(--sky); border: none; border-radius: 20px;
+  padding: 5px 14px; font-family: inherit; font-size: 0.78rem;
+  font-weight: 600; color: var(--forest); cursor: pointer; min-height: 30px;
+}
+
+/* controls */
+.drawer-controls { flex-shrink: 0; padding: 0 14px 10px; border-bottom: 1px solid #edf4eb; }
+.search-wrap { position: relative; margin-bottom: 9px; }
+.search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 13px; pointer-events: none; }
+.search-box {
+  width: 100%; padding: 9px 12px 9px 32px;
+  border: 1.5px solid #c8dcc4; border-radius: 10px;
+  font-family: inherit; font-size: 0.9rem;
+  background: #f8fcf7; color: var(--text); outline: none;
+  -webkit-appearance: none; min-height: 44px;
+}
+.search-box:focus { border-color: var(--forest-light); }
+.filter-row { display: flex; gap: 7px; }
+.filter-btn {
+  flex: 1; padding: 8px 4px;
+  border: 1.5px solid #c8dcc4; border-radius: 8px;
+  background: var(--white); color: var(--text-muted);
+  font-family: inherit; font-size: 0.78rem; font-weight: 600;
+  cursor: pointer; min-height: 40px; transition: all 0.15s; line-height: 1.2;
+}
+.filter-btn.active { background: var(--forest); border-color: var(--forest); color: var(--white); }
+
+/* list */
+.stamp-list {
+  flex: 1; overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.stamp-list::-webkit-scrollbar { display: none; }
+.stamp-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 16px; border-bottom: 1px solid #f0f5ee;
+  cursor: pointer; min-height: 52px; transition: background 0.1s;
+}
+.stamp-item:active { background: var(--sky); }
+.stamp-item.active-item { background: #e8f4e4; border-left: 3px solid var(--forest); padding-left: 13px; }
+.stamp-num {
+  background: var(--forest); color: var(--white);
+  font-weight: 700; font-size: 0.72rem; border-radius: 5px;
+  min-width: 32px; height: 24px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.visited-item .stamp-num { background: var(--visited); color: #1a0e00; }
+.stamp-name { font-size: 0.88rem; flex: 1; line-height: 1.3; }
+.check-btn {
+  font-size: 20px; color: #c0d4bc; cursor: pointer; flex-shrink: 0;
+  min-width: 40px; min-height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; transition: background 0.1s;
+}
+.check-btn:active { background: var(--sky); }
+.visited-item .check-btn { color: var(--visited); }
+.no-results { text-align: center; padding: 40px 20px; color: var(--text-muted); font-size: 0.9rem; }
+
+/* POPUP */
+.custom-popup .leaflet-popup-content-wrapper {
+  background: var(--white); border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+  border: 1px solid #d8e8d4; padding: 0;
+}
+.custom-popup .leaflet-popup-content { margin: 0; min-width: 185px; }
+.popup-inner { padding: 14px 16px; }
+.popup-num { font-size: 0.72rem; font-weight: 700; color: var(--forest); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 2px; }
+.popup-name { font-family: 'Playfair Display', serif; font-size: 1rem; color: var(--text); margin-bottom: 8px; line-height: 1.3; }
+.popup-coords { font-size: 0.72rem; color: var(--text-muted); margin-bottom: 10px; font-family: monospace; }
+.popup-visit-btn {
+  display: block; width: 100%; padding: 9px 12px;
+  border: none; border-radius: 8px; background: var(--forest);
+  color: var(--white); font-family: inherit; font-size: 0.85rem;
+  font-weight: 600; cursor: pointer; text-align: center; min-height: 40px;
+}
+.popup-visit-btn.visited { background: var(--visited); color: #1a0e00; }
+.custom-popup .leaflet-popup-tip { background: var(--white); }
+
+/* SONDERNADELN */
+.import-btn {
+  width: 100%; padding: 9px 12px;
+  border: 1.5px dashed #c8dcc4; border-radius: 10px;
+  background: #f8fcf7; color: var(--forest);
+  font-family: inherit; font-size: 0.85rem; font-weight: 600;
+  cursor: pointer; min-height: 44px; margin-bottom: 9px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.import-btn:active { background: var(--sky); }
+.sonder-row {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-bottom: 9px;
+}
+.sonder-btn {
+  padding: 6px 12px; border-radius: 20px; border: 2px solid;
+  background: white; font-family: inherit; font-size: 0.78rem;
+  font-weight: 600; cursor: pointer; min-height: 36px;
+  display: flex; align-items: center; gap: 5px; transition: all 0.15s;
+}
+.sonder-btn.active { color: white; }
+.sonder-progress {
+  font-size: 0.72rem; opacity: 0.85;
+}
+
+/* DESKTOP: sidebar */
+@media (min-width: 768px) {
+  .drawer {
+    top: var(--header-h); bottom: 0; left: 0;
+    width: 300px; right: auto;
+    border-radius: 0; transform: none !important;
+    box-shadow: 2px 0 10px rgba(0,0,0,0.12);
+    max-height: none;
+  }
+  .drawer-handle { display: none; }
+  .drawer-controls { padding-top: 14px; }
+  #map { left: 300px; }
+  .leaflet-bottom.leaflet-right { bottom: 10px !important; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <span>🌲</span>
+    <h1>Harzer Wandernadel</h1>
+  </div>
+  <div class="header-right">
+    <div class="badge">222 Stellen</div>
+    <div class="badge gold" id="visited-badge" style="display:none">0 ✓</div>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<div class="drawer" id="drawer">
+  <div class="drawer-handle" id="drawer-handle">
+    <div class="handle-bar"></div>
+    <div class="drawer-top">
+      <span class="drawer-label" id="drawer-label">Alle Stempelstellen</span>
+      <button class="drawer-toggle" id="drawer-toggle">↑ Liste öffnen</button>
+    </div>
+  </div>
+
+  <div class="drawer-controls">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="search" class="search-box" id="search-input" placeholder="Name oder Nummer…" autocomplete="off" autocorrect="off">
+    </div>
+    <div class="filter-row">
+      <button class="filter-btn active" data-filter="all">Alle</button>
+      <button class="filter-btn" data-filter="unvisited" id="btn-open">Offen (222)</button>
+      <button class="filter-btn" data-filter="visited" id="btn-done">Besucht (0)</button>
+    </div>
+    <div class="sonder-row" id="sonder-row" style="display:none"></div>
+    <button class="import-btn" id="import-btn">📂 Sondernadel importieren (JSON)</button>
+    <input type="file" id="file-input" accept=".json" style="display:none">
+  </div>
+
+  <div class="stamp-list" id="stamp-list"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const STAMPS = [
+  [1,"Eckertalsperre",51.84165,10.57998],[2,"Scharfenstein (Ilsenburg)",51.83017,10.60277],
+  [3,"Am Kruzifix",51.84437,10.61180],[4,"Taubenklippe",51.86213,10.61860],
+  [5,"Froschfelsen",51.85192,10.65457],[6,"Bremer Hütte",51.82868,10.63485],
+  [7,"Gasthaus Plessenburg",51.83215,10.66826],[8,"Stempelsbuche",51.81937,10.62792],
+  [9,"Brockenhaus",51.80054,10.61578],[10,"Große Zeterklippe",51.80264,10.64335],
+  [11,"Eckerloch",51.78499,10.61792],[12,"Achtermannshöhe",51.76145,10.56913],
+  [13,"Ahrensklint",51.77356,10.66719],[14,"Schnarcherklippe",51.75445,10.66565],
+  [15,"Leistenklippe",51.78152,10.69378],[16,"Ferdinandsstein",51.82350,10.65210],
+  [17,"Trudenstein",51.77218,10.69656],[18,"Grenzweg am Kaffeehorst",51.75183,10.63245],
+  [19,"Skidenkmal",51.82037,10.57298],[20,"Barenberg",51.75032,10.67505],
+  [21,"Helenenruh Elend",51.75407,10.68091],[22,"Gelber Brink",51.79102,10.64481],
+  [23,"Molkenhausstern",51.80771,10.65779],[24,"Wolfsklippe",51.81947,10.67052],
+  [25,"Oberförster-Koch-Denkmal",51.82528,10.68840],[26,"Mönchsbuche",51.81783,10.70789],
+  [27,"Ottofelsen",51.79669,10.71195],[28,"Gasthaus Steinerne Renne",51.80494,10.69977],
+  [29,"Elversstein",51.80444,10.73472],[30,"Ilsestein",51.84634,10.66313],
+  [31,"Agnesberg",51.83003,10.79796],[32,"Gasthaus Christianental",51.82772,10.81290],
+  [33,"Stapenberg",51.82613,10.84825],[34,"Scharfenstein (Wernigerode)",51.81002,10.79840],
+  [35,"Gasthaus Armeleuteberg",51.81545,10.77663],[36,"Peterstein",51.79222,10.78028],
+  [37,"Büchenberg",51.79104,10.81842],[38,"Galgenberg",51.77380,10.81677],
+  [39,"Tagebau Felswerke",51.75997,10.80184],[40,"Königshütter Wasserfall",51.75110,10.75307],
+  [41,"Ruine Königsburg",51.73841,10.76719],[42,"Trogfurther Brücke",51.73558,10.80505],
+  [43,"Hohe Tür",51.61864,10.50431],[44,"Kapitelsberg",51.70559,10.74089],
+  [45,"Dicke Tannen",51.65725,10.64807],[46,"Grenzmuseum am Ring der Erinnerung",51.69360,10.66670],
+  [47,"Oberharzblick am Buchenberg",51.65288,10.74871],[48,"Stierbergsteich",51.64111,10.75639],
+  [49,"Grüntal",51.67660,10.75533],[50,"Walzenhütte",51.66103,10.76721],
+  [51,"Carlsturm",51.65641,10.79706],[52,"Trageburg am Hexenstieg",51.70275,10.79121],
+  [53,"Hassel-Vorsperre",51.70968,10.83113],[54,"Rotestein",51.72912,10.88091],
+  [55,"Wüstung Selkenfelde",51.65044,10.91886],[56,"Rappbodeblick Trautenstein",51.71153,10.80097],
+  [57,"Echowiese Allrode",51.69020,10.98933],[58,"Pferdchen",51.63841,10.63053],
+  [59,"Klostergrund Michaelstein",51.80498,10.90977],[60,"Stemberghaus Köhlerei",51.72195,10.89618],
+  [61,"Grauwacke-Steinbruch",51.71355,11.17952],[62,"Talsperre Wendefurth",51.74322,10.91930],
+  [63,"Schöneburg",51.72978,10.92309],[64,"Böser Kleef",51.73003,10.94957],
+  [65,"Gasthaus Todtenrode",51.73703,10.95567],[66,"Wilhelmsblick",51.72310,10.96613],
+  [67,"Weißer Hirsch",51.71692,10.97805],[68,"Pfeil-Denkmal",51.71732,11.00223],
+  [69,"Sonnenklippe",51.72200,10.97013],[70,"Prinzensicht",51.73372,11.00740],
+  [71,"Rosstrappe",51.73724,11.01865],[72,"La Viershöhe",51.73058,11.01683],
+  [73,"Glockenstein",51.72912,11.05713],[74,"Hamburger Wappen",51.77690,11.00113],
+  [75,"Hahnenkleeklippen",51.73739,10.56589],[76,"Großvaterfelsen",51.78598,10.96717],
+  [77,"Ruine Luisenburg",51.78275,10.95420],[78,"Barocke Gärten",51.78747,10.95635],
+  [79,"Otto-Ebert-Brücke",51.78495,10.92302],[80,"Burgruine Regenstein",51.81386,10.95836],
+  [81,"Sandhöhlen im Heers",51.81721,10.96584],[82,"Regenstein-Mühle",51.81653,10.94883],
+  [83,"Austbergturm",51.83771,10.85929],[84,"Altenburg",51.82691,10.91128],
+  [85,"Wasserkunst Thumkuhlental",51.80824,10.72697],[86,"Bisongehege",51.66200,11.34160],
+  [87,"Volkmarskeller",51.78734,10.87332],[88,"Hoher Kleef",51.75370,10.84622],
+  [89,"Schornsteinberg",51.75973,10.85047],[90,"Roter Schuss",51.61714,10.65168],
+  [91,"Rammelsberg",51.89008,10.41905],[92,"Poppenberg",51.58811,10.82696],
+  [93,"Dreitälerblick",51.60127,10.79257],[94,"Dreiherrenstein",51.60638,10.89193],
+  [95,"Ilfelder Wetterfahne",51.58742,10.79158],[96,"Steinmühle",51.60770,10.72845],
+  [97,"Ziegenalm Sophienhof",51.63259,10.79096],[98,"Ruine Hohnstein",51.56980,10.83748],
+  [99,"Holzdampflok",51.55662,10.82553],[100,"Ebersburg",51.55382,10.87972],
+  [101,"Einhornhöhle",51.63502,10.40440],[102,"Lageswarte",51.91484,10.25144],
+  [103,"Luchsstein",51.88032,10.25558],[104,"Tränkebachhütte",51.88490,10.23857],
+  [105,"Prinzenlaube",51.82580,10.28858],[106,"Aussicht Bielstein",51.87683,10.29205],
+  [107,"Maaßener Gaipel",51.86360,10.29024],[108,"Sudmerberg",51.91484,10.46775],
+  [109,"Heimberg",51.91265,10.33571],[110,"Granestausee",51.90058,10.38222],
+  [111,"Steinbergturm",51.90652,10.40525],[112,"Liebesbank",51.86065,10.35732],
+  [113,"Grumbacher Teich",51.84918,10.29940],[114,"Ramseck",51.88848,10.42668],
+  [115,"Bismarckturm (Clausthal)",51.64080,10.47221],[116,"Verlobungsinsel",51.86725,10.47408],
+  [117,"Treppenstein",51.87183,10.48139],[118,"Kästehaus",51.86812,10.48468],
+  [119,"Hallesche Hütte",51.85412,10.46787],[120,"Elfenstein",51.87910,10.52723],
+  [121,"Aussichtsreich",51.87167,10.56647],[122,"Kreuz des deutschen Ostens",51.87532,10.59258],
+  [123,"Gaststätte Rinderstall",51.71627,10.56240],[124,"Köte am Heidestieg",51.84091,10.42347],
+  [125,"Schalker Turm",51.84882,10.38229],[126,"Lochstein",51.83702,10.37981],
+  [127,"Weppner Hütte",51.79791,10.38888],[128,"Huttaler Widerwaage",51.78573,10.37743],
+  [129,"Hütte im WeltWald Harz",51.81926,10.22503],[130,"Iberger Albertturm",51.81987,10.24520],
+  [131,"Kaysereiche",51.79208,10.27573],[132,"Köte Brockenblick",51.80594,10.44558],
+  [133,"Förster-Ludewig-Platz",51.80347,10.48783],[134,"Gustav-Baumann-Weg",51.78544,10.46754],
+  [135,"Wolfswarte",51.79024,10.50364],[136,"Eckersprung",51.78772,10.58642],
+  [137,"Bärenbrucher Teich",51.77606,10.35100],[138,"Braunseck",51.76677,10.35523],
+  [139,"Kuckholzklippe",51.76632,10.31383],[140,"Eselsplatz",51.74620,10.30148],
+  [141,"Obere Hahnebalzer Teich",51.78475,10.28618],[142,"Mandolinenhütte",51.89504,10.27904],
+  [143,"Köte Schindelkopf",51.72322,10.33626],[144,"Hanskühnenburg",51.72814,10.40336],
+  [145,"Schmidts-Denkmal",51.77710,10.38783],[146,"Großes Wehr",51.76260,10.44573],
+  [147,"Eleonorenblick",51.75382,10.39834],[148,"Naturmythenpfad",51.72311,10.58188],
+  [149,"Kleine Oker",51.79513,10.47567],[150,"Großer Knollen",51.66740,10.43012],
+  [151,"Ruine Scharzfels",51.62885,10.40893],[152,"Knollenkreuz",51.64342,10.44260],
+  [153,"Goedeckenplatz",51.68840,10.47205],[154,"Dreibrodestein",51.73224,10.51136],
+  [155,"Rehberger Grabenhaus",51.72925,10.53807],[156,"Wurmberg",51.75643,10.61868],
+  [157,"Kapellenfleck",51.69071,10.59574],[158,"Hassenstein",51.63829,10.52495],
+  [159,"Stöberhai",51.65653,10.55408],[160,"Helenenruh",51.64226,10.61077],
+  [161,"Stephanshütte",51.63092,10.54271],[162,"Kreuztalsklippe",51.62819,10.58487],
+  [163,"Bremer Klippe",51.63300,10.60406],[164,"Stiefmutter",51.62310,10.64326],
+  [165,"Wendeleiche",51.62454,10.65709],[166,"Sachsenstein Hütte",51.58073,10.58385],
+  [167,"Hexentanzplatz",51.58104,10.64591],[168,"Dreieckiger Pfahl",51.78133,10.58055],
+  [169,"Molkenhaus",51.85568,10.57310],[170,"Rabenklippe",51.86502,10.60532],
+  [171,"Altarklippen",51.88803,10.33153],[172,"Katzsohlteich",51.63703,10.96838],
+  [173,"Waldwiese Hirschbüchenkopf",51.63769,11.02274],[174,"Hohnehof",51.77536,10.71920],
+  [175,"Schaubergwerk Glasebach",51.61185,11.06510],[176,"Uhlenköpfe Hänichen",51.63218,11.08296],
+  [177,"Verlobungsurne",51.64635,11.11478],[178,"Hirschgrund",51.73363,11.01775],
+  [179,"Friedrichshammer",51.66857,11.16581],[180,"Alter Kohlenschacht",51.70738,11.25546],
+  [181,"Forstmeister Tannen",51.71611,11.21000],[182,"Schirm",51.69141,11.18253],
+  [183,"Försterblick",51.71769,11.13090],[184,"Bärendenkmal",51.68222,11.09589],
+  [185,"Preußenturm",51.72378,11.11917],[186,"Anhaltinischer Salstein",51.71634,11.10558],
+  [187,"Lauenburg",51.72632,11.08071],[188,"Teufelsmauer",51.75603,11.08734],
+  [189,"Große Teufelsmühle",51.68488,11.07928],[190,"Bergrat-Müller-Teich",51.67948,11.06500],
+  [191,"Laubtalblick",51.67238,11.03650],[192,"Gipsbrennofen",51.57689,10.57524],
+  [193,"Stahlquelle",51.60795,11.13672],[194,"Hellergrund",51.61791,11.08133],
+  [195,"Köthener Hütte",51.66090,11.12627],[196,"Bremer Teich",51.68493,11.11232],
+  [197,"Burgruine Anhalt",51.66807,11.19318],[198,"Glockensteine",51.51768,10.85805],
+  [199,"Bismarckturm (Quedlinburg)",51.71425,11.25879],[200,"Burg Falkenstein",51.68180,11.26595],
+  [201,"Konradsburg",51.71400,11.34800],[202,"Landschaftspark Degenershausen",51.68540,11.30768],
+  [203,"Schutzhütte am Mettenberg",51.67912,11.23257],[204,"Selkesicht",51.68547,11.25443],
+  [205,"Rastplatz am Clusberg",51.66342,11.30631],[206,"Hahnestein",51.67538,10.64158],
+  [207,"Mausoleum",51.70070,11.28338],[208,"Burgruine Grillenburg",51.53450,11.31443],
+  [209,"Moltkewarte",51.49308,11.27100],[210,"Schöne Aussicht Hainrode",51.50133,11.14183],
+  [211,"Kiliansteiche",51.60758,11.01495],[212,"Queste",51.49327,11.11720],
+  [213,"Bauerngraben",51.48897,11.07794],[214,"Reesbergdoline",51.49778,10.94777],
+  [215,"Josephshöhe",51.58061,11.00553],[216,"Lutherbuche",51.57180,10.95271],
+  [217,"Sonnenkappe",51.77944,10.53248],[218,"Neustädter Talsperre",51.57888,10.86333],
+  [219,"Wippertalsperre",51.56956,11.19266],[220,"Phillippsgruß",51.60973,10.53118],
+  [221,"Jungfernklippe",51.80420,10.51382],[222,"Bergbaulehrpfad Wettelrode",51.52038,11.27694]
+];
+
+// State
+const visited = new Set();
+let activeFilter = 'all';
+let searchQuery = '';
+let drawerOpen = false;
+
+// Map
+const map = L.map('map', { center: [51.72, 10.78], zoom: 9, zoomControl: true, tap: true });
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+  subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+map.on('click', () => { if (drawerOpen) closeDrawer(); });
+
+// GPS locate button
+const LocateControl = L.Control.extend({
+  onAdd() {
+    const btn = L.DomUtil.create('button');
+    btn.innerHTML = '📍';
+    btn.title = 'Mein Standort';
+    btn.style.cssText = 'width:36px;height:36px;font-size:18px;background:#fff;border:2px solid rgba(0,0,0,0.2);cursor:pointer;border-radius:4px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,0.3)';
+    L.DomEvent.disableClickPropagation(btn);
+    btn.addEventListener('click', () => {
+      btn.innerHTML = '⏳';
+      map.locate({ setView: true, maxZoom: 14, enableHighAccuracy: true });
+    });
+    return btn;
+  }
+});
+new LocateControl({ position: 'bottomright' }).addTo(map);
+
+let gpsMarker = null;
+map.on('locationfound', e => {
+  if (gpsMarker) gpsMarker.remove();
+  gpsMarker = L.circleMarker(e.latlng, {
+    radius: 10, color: '#1565c0', fillColor: '#42a5f5', fillOpacity: 0.85, weight: 3
+  }).addTo(map).bindPopup('📍 Dein Standort').openPopup();
+  document.querySelector('[title="Mein Standort"]').innerHTML = '📍';
+});
+map.on('locationerror', () => {
+  alert('Standort nicht verfügbar.\nBitte GPS aktivieren und Standortzugriff erlauben.');
+  document.querySelector('[title="Mein Standort"]').innerHTML = '📍';
+});
+
+// Icon
+function makeIcon(num, isVis, sonderFarbe) {
+  const bg = sonderFarbe ? sonderFarbe : (isVis ? '#e8a020' : '#2d5a27');
+  const fg = (isVis && !sonderFarbe) ? '#1a0e00' : '#ffffff';
+  return L.divIcon({
+    html: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="34" viewBox="0 0 28 34">
+      <path d="M14 0C6.3 0 0 6.3 0 14c0 10.5 14 20 14 20s14-9.5 14-20C28 6.3 21.7 0 14 0z" fill="${bg}"/>
+      <circle cx="14" cy="14" r="9" fill="white" opacity="0.18"/>
+      <text x="14" y="18.5" text-anchor="middle" fill="${fg}" font-weight="700"
+        font-size="${num>99?8:9}" font-family="Arial,sans-serif">${num}</text>
+    </svg>`,
+    className: '', iconSize: [28,34], iconAnchor: [14,34], popupAnchor: [0,-36]
+  });
+}
+
+// Markers
+const markers = {};
+STAMPS.forEach(([num, name, lat, lng]) => {
+  const m = L.marker([lat, lng], { icon: makeIcon(num, false) }).addTo(map);
+  m.bindPopup(() => {
+    const v = visited.has(num);
+    return `<div class="popup-inner">
+      <div class="popup-num">Stempelstelle #${num}</div>
+      <div class="popup-name">${name}</div>
+      <div class="popup-coords">${lat.toFixed(5)}°N &nbsp;${lng.toFixed(5)}°E</div>
+      <button class="popup-visit-btn${v?' visited':''}" onclick="toggleVisited(${num})">
+        ${v ? '✓ Besucht – rückgängig' : '📍 Als besucht markieren'}
+      </button></div>`;
+  }, { className: 'custom-popup', maxWidth: 215 });
+  m.on('click', () => highlightItem(num));
+  markers[num] = m;
+});
+
+function updateMarkerColors() {
+  const sSet = getSonderStempel();
+  const s = activeSondernadel !== null ? sondernadeln[activeSondernadel] : null;
+  STAMPS.forEach(([num]) => {
+    const isVis = visited.has(num);
+    const inSonder = sSet && sSet.has(num);
+    const farbe = inSonder ? s.farbe : null;
+    markers[num]?.setIcon(makeIcon(num, isVis, farbe));
+    if (markers[num]) markers[num].setOpacity(sSet && !inSonder ? 0.25 : 1);
+  });
+}
+
+window.toggleVisited = function(num) {
+  visited.has(num) ? visited.delete(num) : visited.add(num);
+  updateMarkerColors();
+  updateStats(); renderList(); updateSondernadelnUI();
+  if (markers[num]?.isPopupOpen()) { markers[num].closePopup(); markers[num].openPopup(); }
+};
+
+function updateStats() {
+  const v = visited.size;
+  const vb = document.getElementById('visited-badge');
+  vb.textContent = `${v} ✓`; vb.style.display = v ? '' : 'none';
+  document.getElementById('btn-open').textContent = `Offen (${222-v})`;
+  document.getElementById('btn-done').textContent = `Besucht (${v})`;
+}
+
+function getFiltered() {
+  const sSet = getSonderStempel();
+  return STAMPS.filter(([num, name]) => {
+    const q = !searchQuery || name.toLowerCase().includes(searchQuery) || String(num).includes(searchQuery);
+    const f = activeFilter==='all' || (activeFilter==='visited'&&visited.has(num)) || (activeFilter==='unvisited'&&!visited.has(num));
+    const sond = !sSet || sSet.has(num);
+    return q && f && sond;
+  });
+}
+
+function renderList() {
+  const list = document.getElementById('stamp-list');
+  const filtered = getFiltered();
+  document.getElementById('drawer-label').textContent =
+    filtered.length === 222 ? 'Alle Stempelstellen' : `${filtered.length} Stempelstellen`;
+  if (!filtered.length) { list.innerHTML = `<div class="no-results">Keine Ergebnisse.</div>`; return; }
+  list.innerHTML = filtered.map(([num, name]) => {
+    const v = visited.has(num);
+    return `<div class="stamp-item${v?' visited-item':''}" id="item-${num}" onclick="focusStamp(${num})">
+      <span class="stamp-num">${num}</span>
+      <span class="stamp-name">${name}</span>
+      <span class="check-btn" onclick="event.stopPropagation();toggleVisited(${num})">${v?'✓':'○'}</span>
+    </div>`;
+  }).join('');
+}
+
+window.focusStamp = function(num) {
+  const s = STAMPS.find(x => x[0]===num);
+  if (!s) return;
+  map.setView([s[2], s[3]], 13, { animate: true });
+  markers[num]?.openPopup();
+  highlightItem(num);
+  closeDrawer();
+};
+
+function highlightItem(num) {
+  document.querySelectorAll('.stamp-item.active-item').forEach(e => e.classList.remove('active-item'));
+  document.getElementById(`item-${num}`)?.classList.add('active-item');
+}
+
+// Search
+document.getElementById('search-input').addEventListener('input', e => {
+  searchQuery = e.target.value.toLowerCase().trim(); renderList();
+});
+
+// Filter
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFilter = btn.dataset.filter;
+    activeSondernadel = null;
+    updateSondernadelnUI();
+    updateMarkerColors();
+    renderList();
+  });
+});
+
+// Drawer
+function openDrawer() {
+  drawerOpen = true;
+  document.getElementById('drawer').classList.add('open');
+  document.getElementById('drawer-toggle').textContent = '↓ Karte zeigen';
+}
+function closeDrawer() {
+  drawerOpen = false;
+  document.getElementById('drawer').classList.remove('open');
+  document.getElementById('drawer-toggle').textContent = '↑ Liste öffnen';
+}
+
+document.getElementById('drawer-handle').addEventListener('click', () => {
+  drawerOpen ? closeDrawer() : openDrawer();
+});
+
+// Swipe gesture
+let ty0 = 0;
+document.getElementById('drawer-handle').addEventListener('touchstart', e => { ty0 = e.touches[0].clientY; }, { passive: true });
+document.getElementById('drawer-handle').addEventListener('touchend', e => {
+  const dy = ty0 - e.changedTouches[0].clientY;
+  if (dy > 25) openDrawer(); else if (dy < -25) closeDrawer();
+}, { passive: true });
+
+// Sondernadeln
+let sondernadeln = [];
+let activeSondernadel = null;
+
+document.getElementById('import-btn').addEventListener('click', () => {
+  document.getElementById('file-input').click();
+});
+
+document.getElementById('file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const raw = JSON.parse(ev.target.result);
+      const list = Array.isArray(raw) ? raw : [raw];
+      list.forEach(s => {
+        sondernadeln.push({
+          name: s.name || 'Unbekannte Nadel',
+          farbe: s.farbe || '#c0392b',
+          stempelstellen: new Set((s.stempelstellen || []).map(Number))
+        });
+      });
+      updateSondernadelnUI();
+      alert(`✓ ${list.length} Sondernadel importiert!`);
+    } catch(err) {
+      alert('Fehler: Ungültiges JSON-Format.');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+function updateSondernadelnUI() {
+  const row = document.getElementById('sonder-row');
+  if (!sondernadeln.length) { row.style.display = 'none'; return; }
+  row.style.display = 'flex';
+  row.innerHTML = sondernadeln.map((s, i) => {
+    const done = [...s.stempelstellen].filter(n => visited.has(n)).length;
+    const total = s.stempelstellen.size;
+    const isActive = activeSondernadel === i;
+    return `<button class="sonder-btn${isActive?' active':''}"
+      style="border-color:${s.farbe};${isActive?`background:${s.farbe}`:'color:'+s.farbe}"
+      onclick="toggleSondernadel(${i})">
+      ${s.name} <span class="sonder-progress">${done}/${total}</span>
+    </button>`;
+  }).join('');
+}
+
+window.toggleSondernadel = function(i) {
+  activeSondernadel = activeSondernadel === i ? null : i;
+  // reset normal filters when activating a Sondernadel
+  if (activeSondernadel !== null) {
+    activeFilter = 'all';
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    document.querySelector('[data-filter="all"]').classList.add('active');
+  }
+  updateSondernadelnUI();
+  updateMarkerColors();
+  renderList();
+};
+
+function getSonderStempel() {
+  if (activeSondernadel === null) return null;
+  return sondernadeln[activeSondernadel].stempelstellen;
+}
+
+// Init
+renderList(); updateStats();
+</script>
+</body>
+</html>
